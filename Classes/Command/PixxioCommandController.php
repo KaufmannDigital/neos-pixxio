@@ -8,6 +8,7 @@ use Flownative\Pixxio\AssetSource\PixxioAssetProxyRepository;
 use Flownative\Pixxio\AssetSource\PixxioAssetSource;
 use Flownative\Pixxio\Exception\AccessToAssetDeniedException;
 use Flownative\Pixxio\Exception\ConnectionException;
+use Flownative\Pixxio\Service\AssetMetadataService;
 use GuzzleHttp\Utils;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Cli\CommandController;
@@ -35,6 +36,11 @@ class PixxioCommandController extends CommandController
      * @Flow\Inject
      */
     protected AssetCollectionRepository $assetCollectionRepository;
+
+    /**
+     * @Flow\Inject
+     */
+    protected AssetMetadataService $assetMetadataService;
 
     /**
      * @Flow\InjectConfiguration(path="assetSources", package="Neos.Media")
@@ -128,6 +134,9 @@ class PixxioCommandController extends CommandController
     /**
      * Update metadata
      *
+     * Updates title, caption and copyright notice of all assets imported from pixx.io and emits
+     * AssetMetadataService::assetMetadataLoaded for each of them, so other packages can update their data as well.
+     *
      * @param string $assetSource Name of the pixx.io asset source
      * @param bool $quiet If set, only errors will be displayed.
      * @throws IllegalObjectTypeException
@@ -182,6 +191,8 @@ class PixxioCommandController extends CommandController
                 $this->assetRepository->update($asset);
                 $assetsWereUpdated = true;
             }
+
+            $this->assetMetadataService->emitAssetMetadataLoaded($asset, $assetProxy);
         }
 
         if ($assetsWereUpdated) {
