@@ -159,6 +159,22 @@ command non-interactive:
 ./flow media:removeunused --quiet --assume-yes --asset-source acme-pixxio
 ```
 
+## Using metadata fields of pixx.io files
+
+Neos takes over title, caption and copyright notice of a pixx.io file. To use other metadata fields, e.g. a custom
+"AI generated" field, the asset proxy provides all metadata fields which are marked as "important" in pixx.io:
+
+```php
+$assetProxy->getMetadataFields();
+// [['name' => 'AI generated', 'type' => 'custom', 'value' => 'yes'], …]
+
+$assetProxy->getMetadataFieldValue('AI generated');
+// 'yes'
+```
+
+The value of a selection field is the name of the selected option, a field with several selected options has a
+list of option names. Fields without a value are `null`.
+
 ## Auto-Tagging
 
 This plugin also offers an auto-tagging feature. When auto-tagging is enabled, Neos will automatically flag assets

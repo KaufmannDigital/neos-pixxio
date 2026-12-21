@@ -52,6 +52,11 @@ final class PixxioAssetProxy implements AssetProxyInterface, HasRemoteOriginalIn
 
     private array $iptcProperties = [];
 
+    /**
+     * @var array<int, array{name: string, type: string, value: mixed}>
+     */
+    private array $metadataFields = [];
+
     private UriInterface $thumbnailUri;
 
     private UriInterface $previewUri;
@@ -89,6 +94,7 @@ final class PixxioAssetProxy implements AssetProxyInterface, HasRemoteOriginalIn
         $assetProxy->iptcProperties['Title'] = $jsonObject->subject ?? '';
         $assetProxy->iptcProperties['CaptionAbstract'] = $jsonObject->description ?? '';
         $assetProxy->iptcProperties['CopyrightNotice'] = (string)self::extractMetadata($jsonObject->importantMetadata, 'iptc', 'CopyrightNotice');
+        $assetProxy->metadataFields = self::extractMetadataFields($jsonObject->importantMetadata ?? []);
 
         $assetProxy->widthInPixels = $jsonObject->width ? (int)$jsonObject->width : null;
         $assetProxy->heightInPixels = $jsonObject->height ? (int)$jsonObject->height : null;
@@ -116,6 +122,36 @@ final class PixxioAssetProxy implements AssetProxyInterface, HasRemoteOriginalIn
         }
 
         return null;
+    }
+
+    /**
+     * Converts the metadata fields of the pixx.io API to name, type and a plain value.
+     * The value of a selection field is the name of the selected option, e.g. "yes",
+     * a field with several selected options has a list of option names.
+     *
+     * @return array<int, array{name: string, type: string, value: mixed}>
+     */
+    private static function extractMetadataFields(array $importantMetadata): array
+    {
+        $metadataFields = [];
+        foreach ($importantMetadata as $importantMetadatum) {
+            if (!isset($importantMetadatum->name)) {
+                continue;
+            }
+            $value = $importantMetadatum->value ?? null;
+            if ($value instanceof stdClass && isset($value->name)) {
+                $value = $value->name;
+            } elseif (is_array($value)) {
+                $value = array_map(static fn ($item) => $item instanceof stdClass && isset($item->name) ? $item->name : $item, $value);
+            }
+            $metadataFields[] = [
+                'name' => (string)$importantMetadatum->name,
+                'type' => (string)($importantMetadatum->type ?? ''),
+                'value' => $value
+            ];
+        }
+
+        return $metadataFields;
     }
 
     public function getAssetSource(): AssetSourceInterface
@@ -166,6 +202,34 @@ final class PixxioAssetProxy implements AssetProxyInterface, HasRemoteOriginalIn
     public function getIptcProperties(): array
     {
         return $this->iptcProperties;
+    }
+
+    /**
+     * Returns the metadata fields of the file which are marked as "important" in pixx.io,
+     * including custom metadata fields, e.g. [['name' => 'AI generated', 'type' => 'custom', 'value' => 'yes'], …]
+     *
+     * @return array<int, array{name: string, type: string, value: mixed}>
+     */
+    public function getMetadataFields(): array
+    {
+        return $this->metadataFields;
+    }
+
+    /**
+     * Returns the value of a metadata field of the file, or null if the field is not set or not marked as "important" in pixx.io
+     *
+     * @param string $name The name of the field, e.g. "AI generated"
+     * @param string|null $type The type of the field ("custom", "iptc", "exif", "internal" …), if the name is ambiguous
+     */
+    public function getMetadataFieldValue(string $name, ?string $type = null): mixed
+    {
+        foreach ($this->metadataFields as $metadataField) {
+            if ($metadataField['name'] === $name && ($type === null || $metadataField['type'] === $type)) {
+                return $metadataField['value'];
+            }
+        }
+
+        return null;
     }
 
     public function getWidthInPixels(): ?int
